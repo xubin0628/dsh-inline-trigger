@@ -17,7 +17,7 @@
 
 ### 直接下载 zip（免 git）
 
-从 [Releases](https://github.com/xubin0628/dsh-inline-trigger/releases/latest) 下载 `dsh-inline-trigger-1.0.1.zip` 并解压，然后在 DSH 会话里让 agent 安装该目录：
+从 [Releases](https://github.com/xubin0628/dsh-inline-trigger/releases/latest) 下载 `dsh-inline-trigger-1.1.0.zip` 并解压，然后在 DSH 会话里让 agent 安装该目录：
 
 ```
 plugin_manager install_bundle { target: "<解压目录绝对路径>" }
@@ -49,26 +49,28 @@ dsh plugin --profile desktop add link:<克隆目录绝对路径>
 
 ## 兼容性
 
-已在 **DSH 0.2.2-rc.3** 上逐个核对过它依赖的上游面，结论是**接口未变、无需改写**：
+已针对 **DSH 0.3.0-rc.2** 逐个核对它依赖的上游面，并在该版本的桌面运行态完成页面注册验证：
 
-| 依赖的上游面 | 0.2.2-rc.3 现状 |
+| 依赖的上游面 | 0.3.0-rc.2 现状 |
 |---|---|
 | `ctx.inject(['inputTriggers'])` + `ctx.get('inputTriggers')` | 服务仍在，`InputTriggerService` 是普通 class（非可调用服务），`Object.getPrototypeOf(service)` 就是它的原型 |
 | `InputTriggerService.sessionOf(actx)` | 签名未变；会话 composer 仍通过 `rootCtx.get('inputTriggers').sessionOf(actx)` 取控制器 |
 | `InputTriggerController.track(draft, caret, guard, draftRev)` | 仍是 4 个参数，`guard.tier` 仍是 `plain / claimed / frozen`，调用点仍传 `projection.detectText` 与真实 `rev` |
-| `InputTriggerController.pick(source, index, action)` | 仍是 3 个参数；`action` 省略即「落选」，`'drill'` 即「进入文件夹」，`MenuView` 的行点击省略它、行尾箭头显式传 `'drill'` |
-| `core/detect.ts` 的边界规则 | 与 `test/detection.test.mjs` 里原样抄录的那份逐条一致（含 `@"..."` 引号语法来自 `@deepseek-ai/dsh-file-reference/grammar`） |
+| `InputTriggerController.pick(source, index, action)` | 仍是 3 个参数；`action` 默认 `'pick'`，`'drill'` 进入文件夹，`MenuView` 在 `onMouseDown` 里调用行落选、行尾箭头显式传 `'drill'`；插件的捕获阶段 `pointerdown` 正好在其前面记下来源 |
+| `src/core/detect.ts` 的边界规则 | 与 `test/detection.test.mjs` 里从 0.3.0-rc.2 抄录的规则逐条一致（含 `@"..."` 引号语法来自 `@deepseek-ai/dsh-file-reference/grammar`） |
 | 客户端注册格式 `window.__ModuleLoader__.load({ id, factory })` | 现役格式；`id` 必须等于包名，本包一致 |
-| `dsh.client.platform / immediately / inject` | 仍在 `parseDshClient()` 的校验范围内 |
+| `dsh.client.platform / immediately / inject` | 仍在 `parseDshClient()` 的校验范围内，本版显式写全三项 |
 
-`package.json` 现在显式声明了兼容范围：
+`package.json` 的兼容范围现在只声明 0.3 系列（含当前 rc）：
 
 ```json
-"engines": { "dsh": ">=0.2.2-rc.1 <0.3.0" }
+"engines": { "dsh": "^0.3.0-rc.2" }
 ```
 
 DSH 的兼容性判定先读 `engines.dsh`（`semver.satisfies(..., { includePrerelease: true })`，所以 rc 版也能命中）；
-不满足时它会把这条 entry 禁用并告警，而不是带着不匹配的版本继续跑。升到 0.3 之后请重新核对再放宽这个范围。
+不满足时它会把这条 entry 禁用并告警，而不是带着不匹配的版本继续跑。之后的 0.3.x 仍在范围内，0.2.x 不再声明支持。
+
+本版同时修复了两个边界问题：紧跟在中文后的 `//`（如 `你好//example`）不再被影子 draft 误判成斜杠指令；鼠标右键也不会再把「点击文件夹进入」误升级。指针推广只认主键。
 
 上游若把边界规则放宽（例如允许任意字符后触发），本插件会自动退化为纯直通，不需要改代码。
 
@@ -86,7 +88,7 @@ DSH 的兼容性判定先读 `engines.dsh`（`semver.satisfies(..., { includePre
 | `src/index.ts`（路径） | ❌ | ❌（保护） |
 | `https://example.com/@u` | ❌ | ❌（保护） |
 
-规则一句话：**`/` 只在非 ASCII 文字（中文、日文、韩文、西里尔、带音标拉丁等）后面放宽；`@` 在除 ASCII 字母/数字/下划线、`/`、`:`、`@` 以外的任意非空白字符后面放宽。** 这样既解决中文输入的问题，又不会在邮箱、路径、URL 里乱弹菜单。
+规则一句话：**`/` 只在非 ASCII 文字（中文、日文、韩文、西里尔、带音标拉丁等）后面放宽；`@` 在除 ASCII 字母/数字/下划线、`/`、`:`、`@` 以外的任意非空白字符后面放宽。** 这样既解决中文输入的问题，又不会在邮箱、路径、URL 里乱弹菜单。`//` 本身始终不触发（即使前面是中文）。
 
 ## 文件夹：点一下就进去
 
@@ -138,7 +140,7 @@ DSH 的触发判定在 `InputTriggerController.track()` 内部，插件无法通
 node test/detection.test.mjs
 ```
 
-测试会把 `client.js` 的真实工厂函数加载起来，并用从当前 DSH 安装包里原样复制的 `detectTrigger()` 判定影子 draft，覆盖中文/日文/西里尔、邮箱与 URL 保护、`always` 模式、`frozen`/`claimed` 阶段、补丁安装与卸载还原。
+测试会把 `client.js` 的真实工厂函数加载起来，并用从 DSH 0.3.0-rc.2 安装包里提取的 `detectTrigger()` 规则判定影子 draft，覆盖中文/日文/西里尔、邮箱与 URL/`//` 保护、`always` 模式、`frozen`/`claimed` 阶段、左右键语义、补丁安装与卸载还原。也可以直接运行 `npm test`。
 
 ## 文件
 
@@ -171,7 +173,7 @@ git clone https://github.com/xubin0628/dsh-inline-trigger.git
 
 The shipped `@` menu lets a directory be reached only with Tab or the row's trailing chevron; a plain click settles `@folder/` and closes the menu, so a pointer-only user never gets into the folder. The plugin wraps `InputTriggerController.pick()`: a pick that began with a pointer press and whose row carries `drill` is promoted to the row's drill action. Enter keeps its meaning, so a folder stays referenceable as one atomic mention while a click descends into it.
 
-Set `localStorage['dsh-inline-trigger:mode'] = 'always'` in the page console to relax the boundary after ASCII words too. Tests: `node test/detection.test.mjs`. MIT licensed.
+Audited against DSH 0.3.0-rc.2; the manifest requires `engines.dsh: ^0.3.0-rc.2`. Set `localStorage['dsh-inline-trigger:mode'] = 'always'` in the page console to relax the boundary after ASCII words too. Tests: `npm test` (`node test/detection.test.mjs`). MIT licensed.
 
 ## License
 

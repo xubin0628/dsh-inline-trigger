@@ -2,9 +2,10 @@
  * Self-contained regression test for the browser half (`client.js`).
  *
  * 1. Loads the real bundle factory through a stubbed `window.__ModuleLoader__`.
- * 2. Re-implements the *installed* host `detectTrigger()` verbatim (copied from
- *    `@deepseek-ai/dsh-client-ui-input-trigger/lib/client.js`) so every shadow
- *    draft is judged by exactly the rules the host will apply.
+ * 2. Re-implements the *installed* host `detectTrigger()` verbatim (extracted
+ *    from `@deepseek-ai/dsh-client-ui-input-trigger/src/core/detect.ts` in DSH
+ *    0.3.0-rc.2) so every shadow draft is judged by exactly the rules the host
+ *    will apply.
  * 3. Exercises the `apply()` patch installation/pass-through/restore with a
  *    Cordis-shaped fake context.
  *
@@ -135,6 +136,8 @@ const cases = [
   { name: 'word: slash after ascii word stays literal', draft: 'src/index.ts', caret: 9, guard: plain, shadow: 'src/index.ts', hit: null },
   { name: 'url: https:// stays literal', draft: '看 https://exa', caret: 12, guard: plain, shadow: '看 https://exa', hit: null },
   { name: 'url: at after slash stays literal', draft: 'https://x/@u', caret: 11, guard: plain, shadow: 'https://x/@u', hit: null },
+  { name: 'url: // after CJK stays literal', draft: '你好//example', caret: 11, guard: plain, shadow: '你好//example', hit: null },
+  { name: 'url: /// after CJK stays literal', draft: '你好///', caret: 5, guard: plain, shadow: '你好///', hit: null },
   { name: 'at after colon/digits stays literal', draft: '时间:10@', caret: 6, guard: plain, shadow: '时间:10@', hit: null },
 
   // --- phases ------------------------------------------------------------
@@ -147,6 +150,7 @@ const cases = [
   { name: 'always: at after ascii word', draft: 'hello@', caret: 6, guard: plain, mode: 'always', shadow: 'hell @', hit: { trigger: '@', start: 5, query: '' } },
   { name: 'always: email still opens (opt-in tradeoff)', draft: 'a@b', caret: 3, guard: plain, mode: 'always', shadow: ' @b', hit: { trigger: '@', start: 1, query: 'b' } },
   { name: 'always: url slash still literal', draft: 'https://x', caret: 9, guard: plain, mode: 'always', shadow: 'https://x', hit: null },
+  { name: 'always: // directly after CJK stays literal', draft: '你好//x', caret: 5, guard: plain, mode: 'always', shadow: '你好//x', hit: null },
   { name: 'always: url path slash opens (opt-in cost)', draft: 'see https://x/y', caret: 15, guard: plain, mode: 'always', shadow: 'see https://、/y', hit: { trigger: '/', start: 13, query: 'y' } },
   { name: 'always: frozen still untouched', draft: '你好/', caret: 3, guard: frozen, mode: 'always', shadow: '你好/', hit: null },
   { name: 'always: claimed slash still suppressed', draft: '你好/', caret: 3, guard: claimed, mode: 'always', shadow: '你好/', hit: null },
@@ -319,9 +323,9 @@ const folderRow = { name: 'test/', icon: 'folder', drill: true, value: '{"kind":
 const fileRow = { name: 'client.js', icon: 'file', value: '{"kind":"file","fileKind":"file"}' };
 
 // A simulated pointer press: the plugin listens on `document` in capture phase.
-function pressPointer() {
+function pressPointer(event = { type: 'pointerdown' }) {
   const listeners = globalThis.document?._listeners?.pointerdown ?? [];
-  for (const listener of listeners) listener({ type: 'pointerdown' });
+  for (const listener of listeners) listener(event);
 }
 function pressKey() {
   const listeners = globalThis.document?._listeners?.keydown ?? [];
@@ -384,6 +388,12 @@ function pressKey() {
   runtime.controller.pick('reference', 0, 'drill');
   assert.equal(runtime.picks.at(-1).action, 'drill', 'an explicit drill action passes through');
   console.log('ok   explicit drill action passes through untouched');
+
+  // A secondary-button press must not arm folder-drill promotion.
+  pressPointer({ type: 'pointerdown', button: 2 });
+  runtime.controller.pick('reference', 0);
+  assert.equal(runtime.picks.at(-1).action, 'pick', 'right-click must not promote a folder pick to drill');
+  console.log('ok   secondary pointer button does not arm drill promotion');
 
   // Cleanup restores the host pick().
   const cleanup = runtime.effects[0];

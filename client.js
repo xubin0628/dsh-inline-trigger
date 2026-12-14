@@ -192,6 +192,9 @@ window.__ModuleLoader__.load({
         const prev = draft.charAt(index - 1);
         if (WHITESPACE.test(prev)) return false;
         if (prev === '/') return false;
+        // `//` 本身是 URL / 路径语法，即使前一个字符是中文也不该让第一个
+        // 斜杠绕过词边界（否则 `你好//example` 会在影子 draft 里误触发）。
+        if (draft.charAt(index + 1) === '/') return false;
         if (prev === ':' && index >= 2 && !WHITESPACE.test(draft.charAt(index - 2))) return false;
         if (mode === 'always') return true;
         if (!WORD_CHAR.test(prev)) return false;
@@ -250,7 +253,11 @@ window.__ModuleLoader__.load({
         if (pointer.installed) return;
         const target = typeof document === 'undefined' ? undefined : document;
         if (target === undefined) return;
-        target.addEventListener('pointerdown', () => { pointer.pressed = true; }, true);
+        target.addEventListener('pointerdown', (event) => {
+          // 只记主键（触屏 / 笔的 button 也是 0）；右键不应把落选升级成进入文件夹。
+          if (event !== undefined && event.button !== undefined && event.button !== 0) return;
+          pointer.pressed = true;
+        }, true);
         target.addEventListener('keydown', () => { pointer.pressed = false; }, true);
         pointer.installed = true;
       }
